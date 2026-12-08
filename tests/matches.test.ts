@@ -16,6 +16,7 @@ let admin: Pool | undefined;
 let db: Pool;
 let created = false;
 
+describe.skipIf(!process.env.TEST_DATABASE_URL)("database integration", () => {
 beforeAll(async () => {
   const connectionString = process.env.TEST_DATABASE_URL;
   if (!connectionString) {
@@ -63,8 +64,8 @@ afterAll(async () => {
 
 async function roster(capacity: number): Promise<string> {
   const { rows } = await db.query<{ id: string }>(
-    "insert into matches (title, mode, max_slots) values ('Sunday hoops', 'roster', $1) returning id",
-    [capacity],
+    "insert into matches (slug, title, mode, max_slots) values ($1, 'Sunday hoops', 'roster', $2) returning id",
+    [`m-${randomUUID().replaceAll("-", "").slice(0, 12)}`, capacity],
   );
   return rows[0].id;
 }
@@ -191,8 +192,9 @@ describe("roster RPCs", () => {
 
 it("switches a poll vote in place and rejects roster claims on polls", async () => {
   const { rows: [{ id }] } = await db.query<{ id: string }>(`insert into matches
-    (title, mode, poll_option_one, poll_option_two) values ('Sunday plans', 'poll', 'Sân thôi', 'Nghỉ ngơi')
-    returning id`);
+    (slug, title, mode, poll_option_one, poll_option_two)
+    values ($1, 'Sunday plans', 'poll', 'Sân thôi', 'Nghỉ ngơi') returning id`,
+    [`m-${randomUUID().replaceAll("-", "").slice(0, 12)}`]);
   const token = randomUUID();
   const first = await db.query("select * from cast_poll_vote($1, 'Khoa', 1, $2)", [id, token]);
   const switched = await db.query("select * from cast_poll_vote($1, 'Khoa', 2, $2)", [id, token]);
@@ -221,4 +223,5 @@ it("allows anonymous RPC calls and reads while blocking direct writes and token 
     "select tablename from pg_publication_tables where pubname = 'supabase_realtime' order by tablename",
   );
   expect(publication.rows.map((row) => row.tablename)).toEqual(["match_entries", "poll_votes"]);
+});
 });
